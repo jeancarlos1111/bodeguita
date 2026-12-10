@@ -129,6 +129,7 @@ module.exports = function (ctx) {
       workboxOptions: {
         skipWaiting: true,
         clientsClaim: true,
+        cleanupOutdatedCaches: true,
         exclude: [/\.gitignore$/]
       }, // only for GenerateSW
       manifest: {

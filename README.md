@@ -765,5 +765,5 @@ Este proyecto es privado.
 
 ---
 
-**Versión**: 3.1.1
+**Versión**: 3.1.3
 **Última actualización**: 2026

@@ -1,41 +1,72 @@
 import { register } from 'register-service-worker'
 
-// The ready(), registered(), cached(), updatefound() and updated()
-// events passes a ServiceWorkerRegistration instance in their arguments.
-// ServiceWorkerRegistration: https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerRegistration
+const UPDATE_INTERVAL_MS = 5 * 60 * 1000 // Revisar actualizaciones cada 5 minutos
+let refreshing = false
+const hadController = Boolean(navigator.serviceWorker && navigator.serviceWorker.controller)
+
+function reloadPage () {
+  if (refreshing) return
+  refreshing = true
+  window.location.reload()
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // Evitar recarga innecesaria en la primera instalación del Service Worker
+    if (!hadController) return
+    reloadPage()
+  })
+}
 
 register(process.env.SERVICE_WORKER_FILE, {
-  // The registrationOptions object will be passed as the second argument
-  // to ServiceWorkerContainer.register()
-  // https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/register#Parameter
-
-  // registrationOptions: { scope: './' },
-
-  ready (/* registration */) {
-    // console.log('Service worker is active.')
+  registrationOptions: {
+    updateViaCache: 'none'
   },
 
-  registered (/* registration */) {
-    // console.log('Service worker has been registered.')
+  ready (/* registration */) {
+    // Service worker activo
+  },
+
+  registered (registration) {
+    if (!registration) return
+
+    const checkForUpdate = () => {
+      if (navigator.onLine) {
+        registration.update().catch(() => {})
+      }
+    }
+
+    // Revisar al iniciar, periódicamente, al volver a la app y al recuperar conexión
+    checkForUpdate()
+    setInterval(checkForUpdate, UPDATE_INTERVAL_MS)
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkForUpdate()
+      }
+    })
+
+    window.addEventListener('online', checkForUpdate)
   },
 
   cached (/* registration */) {
-    // console.log('Content has been cached for offline use.')
+    // Contenido cacheado para uso offline
   },
 
   updatefound (/* registration */) {
-    // console.log('New content is downloading.')
+    // Descargando nueva versión
   },
 
   updated (/* registration */) {
-    // console.log('New content is available; please refresh.')
+    // Nueva versión lista: recarga inmediata
+    reloadPage()
   },
 
   offline () {
-    // console.log('No internet connection found. App is running in offline mode.')
+    // Modo offline
   },
 
-  error (/* err */) {
-    // console.error('Error during service worker registration:', err)
+  error (err) {
+    console.error('Error registrando Service Worker:', err)
   }
 })

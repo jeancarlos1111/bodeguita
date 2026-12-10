@@ -45,31 +45,77 @@
         </div>
       </div>
 
-      <!-- 3. PESTAÑA 1: MODO CATÁLOGO / PRODUCTOS -->
+      <!-- 3. PESTAÑA 1: MODO BUSCADOR + CARRITO DIRECTO -->
       <div v-show="activeTab === 'productos'" class="fade-in-section">
-        <!-- Cabecera de Catálogo -->
-        <div class="row items-center justify-between q-mb-sm q-px-xs">
-          <div class="row items-center">
-            <div class="text-subtitle1 text-weight-bold text-grey-9" :class="$q.dark.isActive ? 'text-white' : ''">
-              Agregar productos
-            </div>
-          </div>
-          <div class="text-caption text-grey-6">
-            {{ productosFiltrados.length }} disponibles
-          </div>
-        </div>
-
-        <!-- Buscador tipo Píldora (Screenshot 3: 'Buscar por código, barras o nombre') -->
+        <!-- Buscador Desplegable: al seleccionar un producto entra directo al carrito -->
         <div class="q-mb-sm">
-          <q-input outlined dense rounded v-model="catalogoSearch" :debounce="250" placeholder="Buscar por código, barras o nombre"
-            bg-color="white" class="search-pill-input" clearable>
+          <q-select
+            ref="productoSelect"
+            outlined
+            dense
+            rounded
+            use-input
+            hide-selected
+            hide-dropdown-icon
+            fill-input
+            input-debounce="100"
+            v-model="selectedProducto"
+            :options="searchOptions"
+            option-label="nombre"
+            behavior="menu"
+            :bg-color="$q.dark.isActive ? 'grey-9' : 'white'"
+            class="search-pill-input"
+            placeholder="Buscar por código, barras o nombre"
+            @filter="filterProductos"
+            @input="onSelectProducto"
+          >
             <template v-slot:prepend>
               <q-icon name="search" color="grey-6" />
             </template>
-          </q-input>
+
+            <template v-slot:option="scope">
+              <q-item v-bind="scope.itemProps" v-on="scope.itemEvents" class="q-py-sm">
+                <q-item-section avatar style="min-width: 40px; padding-right: 10px;">
+                  <div class="catalog-thumb flex flex-center" style="width: 36px; height: 36px;">
+                    <q-icon name="inventory_2" size="20px" color="primary" />
+                  </div>
+                </q-item-section>
+
+                <q-item-section>
+                  <q-item-label class="text-weight-bold text-body2 ellipsis">
+                    {{ scope.opt.nombre }}
+                  </q-item-label>
+                  <q-item-label caption class="row items-center q-gutter-x-xs">
+                    <span>Stock: {{ scope.opt.cantidad }}</span>
+                    <span v-if="scope.opt.codigo_barras" class="text-uppercase">· {{ scope.opt.codigo_barras }}</span>
+                    <q-badge v-if="getProductCartQty(scope.opt.id) > 0" color="primary" rounded class="q-ml-xs">
+                      {{ getProductCartQty(scope.opt.id) }} en carrito
+                    </q-badge>
+                  </q-item-label>
+                </q-item-section>
+
+                <q-item-section side class="text-right">
+                  <div class="text-weight-bold text-primary text-body2">
+                    Bs {{ $formatMoney(calcularPrecioBs(scope.opt)) }}
+                  </div>
+                  <div v-if="$valor_dolar" class="text-caption text-grey-6" style="font-size: 11px;">
+                    ${{ $formatMoneyUSD(calcularPrecioUSD(scope.opt)) }}
+                  </div>
+                </q-item-section>
+              </q-item>
+            </template>
+
+            <template v-slot:no-option>
+              <q-item>
+                <q-item-section class="text-grey text-center q-py-sm">
+                  No se encontraron productos
+                </q-item-section>
+              </q-item>
+            </template>
+          </q-select>
         </div>
 
-        <!-- Filtro Horizontal de Categorías (Screenshot 3) -->
+        <!-- Filtro Horizontal de Categorías -->
         <div class="category-scroll-row row no-wrap q-py-xs q-mb-md q-gutter-x-xs no-scrollbar">
           <div class="filter-pill" :class="filtroCategoria === null ? 'filter-pill-active' : 'filter-pill-inactive'"
             @click="setFiltroCategoria(null)">
@@ -84,111 +130,21 @@
           </div>
         </div>
 
-        <!-- Lista de Tarjetas de Producto con Carga Progresiva (Infinite Scroll) -->
-        <q-infinite-scroll ref="infiniteScroll" @load="onLoadMore" :offset="300" :disable="displayLimit >= productosFiltrados.length">
-          <div class="column q-gutter-y-xs q-mb-xl" style="padding-bottom: 70px;">
-            <div v-for="prod in productosVisibles" :key="prod.id"
-              class="modern-card product-catalog-card q-pa-sm row items-center justify-between"
-              :class="$q.dark.isActive ? 'bg-grey-9' : 'bg-white'">
-              <div class="row items-center no-wrap col ellipsis q-pr-sm">
-                <!-- Miniatura con ícono / empaque -->
-                <div class="catalog-thumb flex flex-center q-mr-sm">
-                  <q-icon name="inventory_2" size="24px" color="primary" />
-                </div>
-
-                <!-- Textos del producto (Screenshot 3) -->
-                <div class="col ellipsis">
-                  <div class="text-weight-bold text-body2 ellipsis"
-                    :class="$q.dark.isActive ? 'text-white' : 'text-grey-9'">
-                    {{ prod.nombre }}
-                  </div>
-                  <!-- Código de barras / SKU en mayúscula gris -->
-                  <div class="text-caption text-grey-6 text-weight-medium ellipsis text-uppercase"
-                    style="font-size: 11px;">
-                    {{ prod.codigo_barras || 'SIN-CÓDIGO' }}
-                  </div>
-                  <!-- Precio y Stock -->
-                  <div class="text-caption text-weight-bold text-grey-8 row items-center q-gutter-x-xs"
-                    style="font-size: 12px;">
-                    <span class="text-primary">Bs {{ $formatMoney(calcularPrecioBs(prod)) }}</span>
-                    <span class="text-grey-5">·</span>
-                    <span class="text-grey-6">Stock: {{ prod.cantidad }}</span>
-                    <span v-if="$valor_dolar" class="text-grey-5">
-                      · ${{ $formatMoneyUSD(calcularPrecioUSD(prod)) }}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Control de Cantidad: [ Menos ] [ Casilla Número ] [ Más ] -->
-              <div class="col-auto">
-                <!-- Si el producto ya está en el carrito (producto agregado) -->
-                <div v-if="getProductCartQty(prod.id) > 0"
-                  class="catalog-stepper-control row items-center no-wrap"
-                  :class="$q.dark.isActive ? 'bg-grey-8' : 'bg-slate-100'">
-                  <!-- 1. Botón Menos -->
-                  <button
-                    type="button"
-                    class="catalog-stepper-btn btn-minus flex flex-center cursor-pointer"
-                    @click.stop="disminuirProducto(prod)"
-                    title="Disminuir cantidad"
-                  >
-                    <q-icon name="remove" size="16px" :color="$q.dark.isActive ? 'white' : 'grey-8'" />
-                  </button>
-
-                  <!-- 2. Casilla para ingresar el número -->
-                  <input
-                    type="number"
-                    inputmode="numeric"
-                    class="catalog-qty-input text-center text-weight-bold"
-                    :class="$q.dark.isActive ? 'catalog-qty-input-dark' : 'catalog-qty-input-light'"
-                    :value="getProductCartQty(prod.id)"
-                    min="1"
-                    :max="prod.cantidad"
-                    @click.stop
-                    @focus="$event.target.select()"
-                    @change="onQtyInputChange(prod, $event.target.value, $event)"
-                    @keydown.enter="$event.target.blur()"
-                    title="Ingresar cantidad"
-                  />
-
-                  <!-- 3. Botón Más -->
-                  <button
-                    type="button"
-                    class="catalog-stepper-btn btn-plus flex flex-center cursor-pointer"
-                    @click.stop="aumentarProducto(prod)"
-                    title="Aumentar cantidad"
-                    :disabled="getProductCartQty(prod.id) >= prod.cantidad"
-                  >
-                    <q-icon name="add" size="16px" color="primary" />
-                  </button>
-                </div>
-
-                <!-- Si no ha sido agregado, botón circular simple (+) -->
-                <button v-else
-                  type="button"
-                  class="catalog-qty-badge badge-empty flex flex-center cursor-pointer"
-                  @click="agregarProductoDirecto(prod)"
-                  title="Agregar al carrito"
-                >
-                  <q-icon name="add" size="18px" />
-                </button>
-              </div>
-            </div>
-
-            <div v-if="productosFiltrados.length === 0" class="text-center q-py-xl text-grey-5">
-              <q-icon name="search_off" size="48px" class="q-mb-sm" />
-              <div class="text-subtitle1">No se encontraron productos</div>
-              <div class="text-caption">Intenta con otro término de búsqueda o categoría</div>
-            </div>
-          </div>
-
-          <template v-slot:loading>
-            <div class="row justify-center q-my-sm">
-              <q-spinner-dots color="primary" size="30px" />
-            </div>
-          </template>
-        </q-infinite-scroll>
+        <!-- Carrito SIEMPRE visible debajo del buscador -->
+        <div class="q-pb-lg">
+          <CartList
+            :items="lista_compras"
+            :total="total"
+            :total-productos="totalProductosCount"
+            :show-summary="true"
+            :show-checkout-btn="true"
+            @clear="limpiarCarrito"
+            @change-qty="handleQtyChange"
+            @set-qty="handleSetQty"
+            @remove="eliminarProductoLista"
+            @checkout="confirmPaymentDialog = true"
+          />
+        </div>
       </div>
 
       <!-- 4. PESTAÑA 2: MODO ESCÁNER -->
@@ -211,35 +167,24 @@
           </div>
         </transition>
 
-        <!-- Lista de Carrito o Estado Vacío -->
-        <CartList :items="lista_compras" @clear="limpiarCarrito" @change-qty="handleQtyChange"
-          @remove="eliminarProductoLista" />
+        <!-- Lista de Carrito en modo escáner -->
+        <div class="q-pb-lg">
+          <CartList
+            :items="lista_compras"
+            :total="total"
+            :total-productos="totalProductosCount"
+            :show-summary="true"
+            :show-checkout-btn="true"
+            @clear="limpiarCarrito"
+            @change-qty="handleQtyChange"
+            @set-qty="handleSetQty"
+            @remove="eliminarProductoLista"
+            @checkout="confirmPaymentDialog = true"
+          />
+        </div>
       </div>
 
-      <!-- 5. Barra Flotante Inferior Sticky (Screenshots 2 y 4) -->
-      <q-page-sticky position="bottom" :offset="[0, 0]" expand v-if="lista_compras.length > 0" style="z-index: 1000;">
-        <div class="sticky-bottom-bar row items-center justify-between full-width q-px-md q-py-sm shadow-up-3"
-          :class="$q.dark.isActive ? 'bg-grey-9' : 'bg-white'">
-          <div>
-            <div class="text-caption text-grey-6 text-weight-medium">
-              {{ totalProductosCount }} {{ totalProductosCount === 1 ? 'producto' : 'productos' }}
-            </div>
-            <div class="row items-baseline q-gutter-x-sm">
-              <span class="text-h6 text-weight-bold text-primary">
-                Total: Bs {{ $formatMoney(total) }}
-              </span>
-              <span class="text-caption text-grey-6 text-weight-bold" v-if="$valor_dolar">
-                ≈ ${{ $formatMoneyUSD(total / $valor_dolar) }}
-              </span>
-            </div>
-          </div>
-
-          <q-btn unelevated color="primary" class="pill-btn-active q-px-lg text-weight-bold" label="Revisar orden"
-            icon-right="arrow_forward" @click="confirmPaymentDialog = true" />
-        </div>
-      </q-page-sticky>
-
-      <!-- 6. Diálogo 'Revisar orden' (Screenshot 4) -->
+      <!-- 5. Diálogo 'Revisar orden' -->
       <PaymentDialog v-model="confirmPaymentDialog" :total="total" :items="lista_compras"
         :cliente-nombre="form.cliente_nombre" @select-client="clienteDialog = true" @confirm="onPaymentConfirm" />
 
@@ -299,7 +244,8 @@ export default {
     return {
       // Estado de interfaz
       activeTab: 'productos', // 'productos' | 'escanear'
-      catalogoSearch: '',
+      selectedProducto: null,
+      searchOptions: [],
       scanBanner: {
         show: false,
         text: '',
@@ -347,21 +293,6 @@ export default {
     totalProductosCount() {
       return this.lista_compras.reduce((acc, el) => acc + (el.cantidad || 0), 0);
     },
-    productosFiltrados() {
-      let list = this.stringOptions || [];
-      if (this.filtroCategoria !== null) {
-        list = list.filter(p => p.categoria_id === this.filtroCategoria);
-      }
-      if (this.catalogoSearch && this.catalogoSearch.trim()) {
-        const q = this.catalogoSearch.trim().toLowerCase();
-        list = list.filter(p => {
-          const matchName = (p.nombre || '').toLowerCase().includes(q);
-          const matchCode = (p.codigo_barras || '').toLowerCase().includes(q);
-          return matchName || matchCode;
-        });
-      }
-      return list;
-    },
     cartQtyMap() {
       const map = {};
       const list = this.lista_compras;
@@ -369,30 +300,9 @@ export default {
         map[list[i].id] = list[i].cantidad;
       }
       return map;
-    },
-    productosVisibles() {
-      return this.productosFiltrados.slice(0, this.displayLimit);
-    }
-  },
-  watch: {
-    catalogoSearch() {
-      this.displayLimit = this.batchSize;
-      if (this.$refs.infiniteScroll) {
-        this.$refs.infiniteScroll.reset();
-        this.$refs.infiniteScroll.resume();
-      }
-    },
-    filtroCategoria() {
-      this.displayLimit = this.batchSize;
-      if (this.$refs.infiniteScroll) {
-        this.$refs.infiniteScroll.reset();
-        this.$refs.infiniteScroll.resume();
-      }
     }
   },
   mounted() {
-    this.batchSize = this.calcBatchSize();
-    this.displayLimit = this.batchSize;
     this.recargarDatos();
     recommendationService.init();
     this.initBarcodeListener();
@@ -421,6 +331,57 @@ export default {
     },
     setFiltroCategoria(id) {
       this.filtroCategoria = id;
+      if (id === null) {
+        this.searchOptions = [];
+        if (this.$refs.productoSelect) {
+          this.$refs.productoSelect.hidePopup();
+        }
+        return;
+      }
+      const filtered = (this.stringOptions || []).filter(p => p.categoria_id === id);
+      this.searchOptions = filtered.slice(0, 50);
+      if (this.$refs.productoSelect) {
+        this.$nextTick(() => {
+          this.$refs.productoSelect.showPopup();
+        });
+      }
+    },
+    filterProductos(val, update, abort) {
+      const hasQuery = Boolean(val && val.trim());
+      if (!hasQuery && this.filtroCategoria === null) {
+        this.searchOptions = [];
+        abort();
+        return;
+      }
+      update(() => {
+        let list = this.stringOptions || [];
+        if (this.filtroCategoria !== null) {
+          list = list.filter(p => p.categoria_id === this.filtroCategoria);
+        }
+        if (hasQuery) {
+          const q = val.trim().toLowerCase();
+          list = list.filter(p => {
+            const matchName = (p.nombre || '').toLowerCase().includes(q);
+            const matchCode = (p.codigo_barras || '').toLowerCase().includes(q);
+            return matchName || matchCode;
+          });
+        }
+        this.searchOptions = list.slice(0, 50);
+      });
+    },
+    onSelectProducto(prod) {
+      if (!prod) return;
+      this.agregarProductoALista(prod, 1);
+      this.$nextTick(() => {
+        this.selectedProducto = null;
+        if (this.filtroCategoria === null) {
+          this.searchOptions = [];
+        }
+        if (this.$refs.productoSelect) {
+          this.$refs.productoSelect.updateInputValue('');
+          this.$refs.productoSelect.hidePopup();
+        }
+      });
     },
     getCategoryPastelClass(idx) {
       const colors = ['chip-pastel-blue', 'chip-pastel-purple', 'chip-pastel-teal', 'chip-pastel-amber'];
@@ -440,6 +401,7 @@ export default {
       try {
         const result = await productosDAO.get();
         this.stringOptions = result || [];
+        this.searchOptions = [];
         this.barcodeMap = {};
         this.stringOptions.forEach(element => {
           if (element.codigo_barras) {
@@ -664,6 +626,16 @@ export default {
       const item = this.lista_compras[index];
       if (!item) return;
       this.actualizarCantidadItem(index, item.cantidad + delta);
+    },
+
+    handleSetQty({ index, qty }) {
+      const item = this.lista_compras[index];
+      if (!item) return;
+      if (isNaN(qty) || qty <= 0) {
+        this.eliminarProductoLista(index);
+        return;
+      }
+      this.actualizarCantidadItem(index, qty);
     },
 
     disminuirProducto(prod) {
@@ -956,7 +928,7 @@ export default {
 
 <style scoped>
 .pos-container {
-  max-width: 680px;
+  max-width: 720px;
 }
 
 .bg-slate-50 {
@@ -994,6 +966,13 @@ export default {
   color: #64748B;
   cursor: pointer;
   transition: all 0.2s ease;
+}
+
+@media (max-width: 599px) {
+  .pill-tab-btn {
+    padding: 8px 12px;
+    font-size: 0.84rem;
+  }
 }
 
 .pill-tab-active {
